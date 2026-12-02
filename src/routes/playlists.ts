@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { badRequest, notFound } from '../lib/errors';
 import { mediaUrl } from '../lib/manifest';
 import { prisma } from '../lib/prisma';
+import { parseYoutubeId } from '../lib/youtube';
 import { orgId } from '../middleware/auth';
 
 export const playlistsRouter = Router();
@@ -16,7 +17,12 @@ async function load(req: Parameters<typeof orgId>[0], id: string) {
   if (!p) throw notFound('Плейлист не найден');
   return {
     ...p,
-    items: p.items.map((it) => ({ ...it, media: { ...it.media, url: mediaUrl(req, it.media) } })),
+    items: p.items.map((it) => ({ ...it, media: {
+        ...it.media,
+        url: mediaUrl(req, it.media),
+        ...(it.media.type === 'YOUTUBE' ? { youtubeId: parseYoutubeId(it.media.source) } : {}),
+      },
+    })),
   };
 }
 
