@@ -1,0 +1,143 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  EDITOR
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+  YOUTUBE
+  WEB
+}
+
+enum Orientation {
+  LANDSCAPE
+  PORTRAIT
+  LANDSCAPE_FLIPPED
+  PORTRAIT_FLIPPED
+}
+
+model Organization {
+  id        String     @id @default(cuid())
+  name      String
+  createdAt DateTime   @default(now())
+  users     User[]
+  screens   Screen[]
+  media     Media[]
+  playlists Playlist[]
+  schedules Schedule[]
+}
+
+model User {
+  id             String       @id @default(cuid())
+  email          String       @unique
+  passwordHash   String
+  name           String
+  role           Role         @default(EDITOR)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+}
+
+/// Physical device (Android TV box, smart TV, tablet).
+/// Created by the device itself on first launch, unpaired until a CMS user enters its pairing code.
+model Screen {
+  id                String        @id @default(cuid())
+  name              String        @default("Новый экран")
+  location          String?
+  organizationId    String?
+  organization      Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  pairingCode       String?       @unique
+  pairingExpiresAt  DateTime?
+  deviceToken       String        @unique
+  pairedAt          DateTime?
+  orientation       Orientation   @default(LANDSCAPE)
+  defaultPlaylistId String?
+  defaultPlaylist   Playlist?     @relation("ScreenDefaultPlaylist", fields: [defaultPlaylistId], references: [id], onDelete: SetNull)
+  schedules         Schedule[]
+  lastSeenAt        DateTime?
+  appVersion        String?
+  deviceModel       String?
+  resolution        String?
+  ipAddress         String?
+  currentItem       String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+}
+
+model Media {
+  id             String         @id @default(cuid())
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  type           MediaType
+  name           String
+  /// For uploaded files: relative path under UPLOAD_DIR. For YOUTUBE/WEB: the external URL.
+  source         String
+  mimeType       String?
+  sizeBytes      Int?
+  checksum       String?
+  /// Default play time in seconds (images, web pages, YouTube). Videos play to the end when null.
+  durationSec    Int?
+  createdAt      DateTime       @default(now())
+  items          PlaylistItem[]
+}
+
+model Playlist {
+  id             String         @id @default(cuid())
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  items          PlaylistItem[]
+  schedules      Schedule[]
+  defaultFor     Screen[]       @relation("ScreenDefaultPlaylist")
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+}
+
+model PlaylistItem {
+  id          String   @id @default(cuid())
+  playlistId  String
+  playlist    Playlist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  mediaId     String
+  media       Media    @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  position    Int
+  /// Overrides Media.durationSec for this item.
+  durationSec Int?
+
+  @@index([playlistId, position])
+}
+
+/// Plays a playlist on a screen within a date range, time window and days of week.
+/// Times are evaluated in the device's local time zone. Higher priority wins on overlap.
+model Schedule {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  screenId       String
+  screen         Screen       @relation(fields: [screenId], references: [id], onDelete: Cascade)
+  playlistId     String
+  playlist       Playlist     @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  /// YYYY-MM-DD, inclusive. Null = no limit.
+  startDate      String?
+  endDate        String?
+  /// HH:mm, local device time. endTime < startTime means the window crosses midnight.
+  startTime      String       @default("00:00")
+  endTime        String       @default("23:59")
+  /// ISO weekdays 1 (Mon) .. 7 (Sun)
+  daysOfWeek     Int[]        @default([1, 2, 3, 4, 5, 6, 7])
+  priority       Int          @default(0)
+  enabled        Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}

@@ -1,0 +1,32 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: smartcast
+      POSTGRES_PASSWORD: smartcast
+      POSTGRES_DB: smartcast
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      - db
+    environment:
+      DATABASE_URL: postgresql://smartcast:smartcast@db:5432/smartcast
+      JWT_SECRET: ${JWT_SECRET:-change-me}
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:4000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      - uploads:/data/uploads
+    ports:
+      - "4000:4000"
+
+volumes:
+  pgdata:
+  uploads:
